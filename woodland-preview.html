@@ -1,0 +1,262 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Jackalope</title><style>body{margin:0;background:#172a23;color:#eee8d5;font:16px system-ui}header,aside{padding:18px}h1{font:32px Georgia;margin:0}main{display:flex;flex-wrap:wrap;gap:16px;padding:16px}#world{flex:3 1 480px;height:65vh;min-height:320px;border-radius:14px;overflow:hidden}aside{flex:1 1 220px;background:#293e32;border-radius:14px}button{padding:12px;background:#d9c59a;border:0;border-radius:8px}li{margin:8px 0}canvas{display:block;touch-action:none}</style></head><body><header><h1>Project Jackalope</h1><p>A small creature. A world of its own.</p></header><main><div id="world"></div><aside><h2>Juniper</h2><p id="status">Awakening…</p><p id="stats"></p><h3>Internal motivations</h3><div id="drives"></div><p id="reason" style="font-size:13px;color:#d9c59a"></p><h3>Developing personality</h3><div id="personality"></div><h3>Lifetime experiences</h3><p id="experience"></p><h3>Requests from Juni</h3><p id="requestText" aria-live="polite"></p><div id="requestActions" hidden><button id="acceptRequest">Fulfil request</button> <button id="declineRequest">Not now</button></div><h3>Field journal</h3><ol id="journal"></ol><small>v0.4.0 preview · Local simulation</small></aside></main><script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script><script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const host=document.querySelector('#world'),scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.1,100),renderer=new T.WebGLRenderer({antialias:true});host.append(renderer.domElement);renderer.setPixelRatio(Math.min(devicePixelRatio,2));camera.position.set(2.2,3.7,7.4);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,1.25,0);
+controls.enablePan=false;
+controls.minAzimuthAngle=-Infinity;
+controls.maxAzimuthAngle=Infinity;
+controls.minPolarAngle=.65;
+controls.maxPolarAngle=1.38;
+controls.minDistance=5.5;
+controls.maxDistance=32;
+controls.update();
+const cameraFocus=new T.Vector3(),cameraShift=new T.Vector3();
+function followJuniper(dt){
+  // Move the camera and its target together so the player's orbit and zoom persist.
+  cameraFocus.set(rabbit.position.x,1.25,rabbit.position.z);
+  cameraShift.subVectors(cameraFocus,controls.target).multiplyScalar(1-Math.exp(-7*dt));
+  camera.position.add(cameraShift);
+  controls.target.add(cameraShift);
+  controls.update();
+}
+scene.background=new T.Color(0x9cb6a3);scene.add(new T.HemisphereLight(0xfff4d9,0x405c43,2));const sun=new T.DirectionalLight(0xffe3b4,2);sun.position.set(5,9,4);scene.add(sun);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.1,far:45});sun.shadow.normalBias=.035;sun.position.set(8,18,9);scene.fog=new T.FogExp2(0x9cb6a3,.018);
+function mesh(g,c,p,x,y,z){const m=new T.Mesh(g,new T.MeshStandardMaterial({color:c,flatShading:!p.userData.smooth}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;p.add(m);return m}function ball(p,c,x,y,z,a,b,d){const m=mesh(p.userData.smooth?new T.SphereGeometry(1,32,24):new T.IcosahedronGeometry(1,1),c,p,x,y,z);m.scale.set(a,b,d);return m}function rod(p,c,a,b,r){a=new T.Vector3(...a);b=new T.Vector3(...b);const v=b.clone().sub(a),m=mesh(new T.CylinderGeometry(r*.7,r,v.length(),5),c,p,0,0,0);m.position.copy(a.add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());return m}
+const ground=mesh(new T.CylinderGeometry(15,14.7,.6,96),0x718653,scene,0,-.3,0);ground.castShadow=false;
+const soil=mesh(new T.CylinderGeometry(14.85,14.2,.35,96),0x66533c,scene,0,-.73,0);
+function patch(x,z,r,c){const m=mesh(new T.CircleGeometry(r,32),c,scene,x,.006,z);m.rotation.x=-Math.PI/2;m.castShadow=false;return m;}
+for(let i=0;i<42;i++){const a=i*2.39996,r=2+11*((i*.618033)%1);patch(Math.cos(a)*r,Math.sin(a)*r,.45+(i%5)*.23,[0x788c58,0x697f4e,0x80915d][i%3]);}
+
+const treePositions=[...Array.from({length:26},(_,i)=>{const a=i*2.39996;return [Math.cos(a)*(10+i%4),Math.sin(a)*(10+i%4)]}),[-5,0],[-4.5,-2.6],[-2.8,-4.5],[-.5,-5.3],[2,-4.8],[4,-3.4],[5,0]];
+const wildSites=[{id:'wild-a',x:-5,z:0},{id:'wild-b',x:2,z:-4.8},{id:'wild-c',x:-2.8,z:-4.5}];
+for(const [x,z] of treePositions){
+  const tree=new T.Group();
+  tree.position.set(x,0,z);
+  tree.scale.setScalar(.72);
+  scene.add(tree);
+  const n=Math.abs(Math.sin(x*12.7+z*4.3));tree.scale.setScalar(.78+n*.20);
+  rod(tree,0x70543c,[0,-.08,0],[.12,2.5,0],.22);
+  for(let j=0;j<5;j++){const a=j*1.256+n;rod(tree,0x70543c,[0,.25,0],[Math.cos(a)*.58,-.025,Math.sin(a)*.58],.11);}
+  for(let j=0;j<5;j++){const a=j*2.4+n;const y=1.65+j*.25;rod(tree,0x70543c,[.05,y-.35,0],[Math.cos(a)*.65,y+.2,Math.sin(a)*.65],.09);ball(tree,[0x496a40,0x58794a,0x68884f][j%3],Math.cos(a)*.58,y+.35,Math.sin(a)*.58,.85,.77,.85);}
+  ball(tree,0x62834d,.12,3.05,0,.8,.85,.8);
+  if(wildSites.some(b=>b.x===x&&b.z===z)){for(let i=0;i<5;i++){const a=i*2.4;ball(tree,0x426b39,Math.cos(a)*.58,.65,Math.sin(a)*.58,.52,.45,.52);}}
+
+}
+const rockPositions=Array.from({length:12},(_,i)=>({x:Math.cos(i*2.4)*3.7,z:Math.sin(i*2.4)*3.7}));for(const p of rockPositions)ball(scene,0x9b9b85,p.x,.12,p.z,.35,.2,.28);
+const pond={x:7,z:3};const pondMesh=mesh(new T.CircleGeometry(2.1,48),0x579eae,scene,pond.x,.025,pond.z);pondMesh.rotation.x=-Math.PI/2;
+for(let i=0;i<32;i++){const a=i*Math.PI*2/32,r=2.15+.09*Math.sin(i*2.4);ball(scene,[0x89958a,0x9a9980,0x777e70][i%3],pond.x+Math.cos(a)*r,.045,pond.z+Math.sin(a)*r,.19+(i%3)*.06,.12,.19);if(i%4===0)for(let j=0;j<3;j++)rod(scene,0x74854b,[pond.x+Math.cos(a)*2.3+j*.07,0,pond.z+Math.sin(a)*2.3],[pond.x+Math.cos(a)*2.3+j*.07+.08,.35+j*.1,pond.z+Math.sin(a)*2.3],.018);}
+// Grid-based A* routing with clearance for the creature's body.
+const obstacles=[...rockPositions.map(p=>({...p,r:.72})),...treePositions.map(([x,z])=>({x,z,r:.78})),{...pond,r:2.55}];
+const clear=(x,z)=>Math.hypot(x,z)<14&&obstacles.every(o=>Math.hypot(x-o.x,z-o.z)>=o.r);
+function route(sx,sz,gx,gz){
+ const h=.25,N=113,off=56,key=(x,z)=>z*N+x,coord=k=>[(k%N-off)*h,(Math.floor(k/N)-off)*h];
+ function nearest(x,z){let best=-1,dist=Infinity;for(let j=-5;j<=5;j++)for(let i=-5;i<=5;i++){const a=Math.round(x/h)+off+i,b=Math.round(z/h)+off+j;if(a<0||b<0||a>=N||b>=N)continue;const k=key(a,b),[u,v]=coord(k),d=Math.hypot(u-x,v-z);if(d<dist&&clear(u,v)){best=k;dist=d;}}return best;}
+ const start=nearest(sx,sz),goal=nearest(gx,gz);if(start<0||goal<0)return [];
+ const open=new Set([start]),cost=new Map([[start,0]]),parent=new Map(),heur=k=>{const [x,z]=coord(k),[u,v]=coord(goal);return Math.hypot(x-u,z-v);};
+ while(open.size){let k=-1,f=Infinity;for(const n of open){const v=cost.get(n)+heur(n);if(v<f){f=v;k=n;}}if(k===goal){const path=[];while(k!==start){path.unshift(coord(k));k=parent.get(k);}if(clear(gx,gz))path.push([gx,gz]);return path;}open.delete(k);const [x,z]=coord(k);for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const u=x+i*h,v=z+j*h;if(!clear(u,v)||!clear(x+i*h,z)||!clear(x,z+j*h))continue;const n=k+i+j*N,c=cost.get(k)+Math.hypot(i,j)*h;if(c<(cost.get(n)??Infinity)){cost.set(n,c);parent.set(n,k);open.add(n);}}}return [];
+}
+let path=[],routeKey='',routeFailed=false;
+// Open-front shelters: physical walls, a clear entrance and an interior destination.
+const shelters=[{id:'root-hollow',x:-7,z:3,kind:'roots'},{id:'rock-den',x:1,z:7,kind:'rock'},{id:'thicket',x:-7,z:-7,kind:'leaves'}].filter(p=>clear(p.x,p.z)&&obstacles.every(o=>Math.hypot(p.x-o.x,p.z-o.z)>o.r+1.6));
+for(const p of shelters){
+ const g=new T.Group();g.position.set(p.x,0,p.z);scene.add(g);
+ const c=p.kind==='rock'?0x777d70:p.kind==='roots'?0x76543b:0x426b39;
+ // Continuous arch, buried foundations and moss cover. The opening faces +Z.
+ const shape=new T.Shape();shape.moveTo(-1.65,-.18);shape.lineTo(-1.65,.55);shape.quadraticCurveTo(-1.6,2.15,0,2.15);shape.quadraticCurveTo(1.6,2.15,1.65,.55);shape.lineTo(1.65,-.18);shape.lineTo(.95,-.18);shape.lineTo(.95,.65);shape.quadraticCurveTo(.95,1.48,0,1.48);shape.quadraticCurveTo(-.95,1.48,-.95,.65);shape.lineTo(-.95,-.18);shape.closePath();
+ const arch=mesh(new T.ExtrudeGeometry(shape,{depth:2.35,bevelEnabled:true,bevelSize:.12,bevelThickness:.12,bevelSegments:2,steps:1}),c,g,0,0,-1.35);
+ ball(g,c,0,.62,-1.48,1.5,.85,.30);
+ for(const side of [-1,1])for(const z of [-.9,0,.8])obstacles.push({x:p.x+side*1.35,z:p.z+z,r:.68});
+ for(const x of [-.8,0,.8])obstacles.push({x:p.x+x,z:p.z-1.48,r:.68});
+ for(let i=0;i<8;i++){const a=i*2.4;ball(g,0x587348,Math.cos(a)*1.12,1.78+Math.sin(a)*.17,Math.sin(a)*.95,.58,.32,.6);}
+ for(const side of [-1,1]){ball(g,0x718653,side*1.5,.05,.6,.65,.25,.85);if(p.kind==='roots')rod(g,0x76543b,[side*.95,1.2,.9],[side*2.0,-.1,1.5],.22);}
+ const floor=mesh(new T.CircleGeometry(.88,24),0x635e43,g,0,.009,0);floor.rotation.x=-Math.PI/2;
+
+}
+// Decorative understory is deliberately low and nonblocking.
+for(let i=0;i<180;i++){const a=i*2.39996,r=1.5+12*((i*.6180339887)%1),x=Math.cos(a)*r,z=Math.sin(a)*r;if(!clear(x,z)||shelters.some(p=>Math.hypot(x-p.x,z-p.z)<2.4))continue;for(let j=0;j<3;j++){const q=j*2.1;rod(scene,[0x81965b,0x607d45,0x9aa56b][i%3],[x,0,z],[x+Math.cos(q)*.12,.13+(i%4)*.045,z+Math.sin(q)*.12],.018);}}
+const rabbit=new T.Group();rabbit.userData.smooth=true;rabbit.scale.setScalar(1.3);scene.add(rabbit);
+const brown=0xb18b63,cream=0xe7d2ab;
+const torso=ball(rabbit,brown,0,.53,-.12,.35,.37,.79);
+const chest=ball(rabbit,brown,0,.59,.39,.27,.39,.38);
+ball(rabbit,cream,0,.54,.57,.20,.30,.15);
+ball(rabbit,cream,0,.39,-.88,.15,.17,.22);
+// Each limb has its own proximal joint, lower joint and paw.
+const limbs=[];
+function joint(parent,x,y,z){const g=new T.Group();g.userData.smooth=true;g.position.set(x,y,z);parent.add(g);return g}
+for(const side of [-1,1]){
+ const hip=joint(rabbit,side*.26,.48,-.46);
+ ball(hip,brown,0,-.13,0,.20,.32,.38);
+ const hock=joint(hip,0,-.28,-.04);
+ ball(hock,brown,0,-.06,.08,.105,.15,.13);
+ const hindPaw=joint(hock,0,-.10,.08);
+ ball(hindPaw,brown,0,0,.15,.13,.10,.27);
+ const shoulder=joint(rabbit,side*.19,.52,.48);
+ ball(shoulder,brown,0,-.12,0,.09,.16,.10);
+ const elbow=joint(shoulder,0,-.23,0);
+ ball(elbow,brown,0,-.10,0,.075,.15,.08);
+ const frontPaw=joint(elbow,0,-.205,0);
+ ball(frontPaw,brown,0,0,.09,.10,.08,.16);
+ limbs.push({side,hip,hock,hindPaw,shoulder,elbow,frontPaw});
+}
+let gaitPhase=0,gaitBlend=0;
+const gaitKeys=[
+ // phase, hip, hock, shoulder, elbow, lift, pitch
+ [0, -.40,.65,.12,.10,0,-.035],
+ [.20,.60,-.12,-.55,.18,.08,-.09],
+ [.43,.85,-.35,-.80,.25,.20,-.06],
+ [.65,-.10,.75,-.38,.05,.10,.07],
+ [.82,-.65,.90,.30,.40,.025,.045],
+ [1,-.40,.65,.12,.10,0,-.035]
+];
+function gaitPose(phase){let i=0;while(i<gaitKeys.length-2&&phase>gaitKeys[i+1][0])i++;const a=gaitKeys[i],b=gaitKeys[i+1];let u=(phase-a[0])/(b[0]-a[0]);u=u*u*(3-2*u);return a.slice(1).map((v,j)=>T.MathUtils.lerp(v,b[j+1],u))}
+function animateGait(dt,moving){
+ gaitBlend=T.MathUtils.lerp(gaitBlend,moving?1:0,1-Math.exp(-14*dt));
+ if(moving||gaitBlend>.02)gaitPhase=(gaitPhase+dt*2.15)%1;else gaitPhase=0;
+ for(const l of limbs){
+  const [hip,hock,shoulder,elbow]=gaitPose((gaitPhase+(l.side===1?.035:0))%1);
+  l.hip.rotation.x=hip*gaitBlend;l.hock.rotation.x=hock*gaitBlend;
+  l.shoulder.rotation.x=shoulder*gaitBlend;l.elbow.rotation.x=elbow*gaitBlend;
+  l.hindPaw.rotation.x=-(hip+hock)*gaitBlend*.75;
+  l.frontPaw.rotation.x=-(shoulder+elbow)*gaitBlend*.8;
+ }
+ const pose=gaitPose(gaitPhase);rabbit.position.y=pose[4]*gaitBlend; rabbit.rotation.x=pose[5]*gaitBlend;
+}
+const neck=new T.Group();neck.userData.smooth=true;neck.position.set(0,.64,.40);rabbit.add(neck);
+ball(neck,brown,0,.18,.12,.24,.31,.25);
+const head=new T.Group();head.userData.smooth=true;head.position.set(0,.36,.19);neck.add(head);
+ball(head,brown,0,0,0,.29,.30,.36);
+ball(head,brown,0,-.10,.28,.20,.17,.25);
+const jaw=ball(head,cream,0,-.19,.25,.16,.085,.21);
+const nose=ball(head,0x594039,0,-.075,.50,.065,.045,.045);const ears=[],eyes=[];
+function antler(parent,points,r0,r1){
+ const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+ const frames=curve.computeFrenetFrames(24,false),pos=[],idx=[];
+ for(let i=0;i<=24;i++){const u=i/24,p=curve.getPointAt(u),r=T.MathUtils.lerp(r0,r1,u);for(let j=0;j<10;j++){const a=j*Math.PI*2/10;const v=p.clone().addScaledVector(frames.normals[i],Math.cos(a)*r).addScaledVector(frames.binormals[i],Math.sin(a)*r);pos.push(v.x,v.y,v.z);if(i<24){const k=i*10+j,n=i*10+(j+1)%10;idx.push(k,n,k+10,n,n+10,k+10)}}}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();mesh(g,0xc9ad83,parent,0,0,0);
+}
+for(const side of [-1,1]){
+ const ear= new T.Group();ear.userData.smooth=true;ear.position.set(side*.20,.17,-.16);ear.rotation.z=-side*.25;ear.rotation.x=-.22;head.add(ear);
+ ball(ear,brown,0,.40,0,.105,.48,.085);ball(ear,0xd4a29a,0,.40,.063,.06,.36,.027);
+ const eye=ball(head,0x211d19,side*.255,.055,.17,.048,.064,.06);
+ const glint=ball(head,0xf7e8cc,side*.282,.075,.205,.013,.013,.013);ears.push({ear,side,next:0,start:-10});eyes.push({eye,glint});
+ const p=(x,y,z)=>[side*x,y,z];
+ antler(head,[p(.12,.22,.02),p(.23,.48,-.04),p(.43,.75,-.12),p(.48,1.02,-.20),p(.44,1.23,-.27)],.065,.003);
+ antler(head,[p(.23,.48,-.04),p(.36,.63,.09),p(.38,.84,.13)],.042,.003);
+ antler(head,[p(.43,.75,-.12),p(.65,.88,-.09),p(.72,1.08,-.13)],.036,.003);
+ antler(head,[p(.48,1.02,-.20),p(.60,1.14,-.33),p(.62,1.30,-.38)],.025,.003);
+}
+let blinkAt=2,blinkStart=-10,restBlend=0,rearBlend=0,investigateStart=0;
+function idleMotion(t,dt,moving,eating){
+ const idle=!moving&&!eating;
+ const breath=Math.sin(t*(moving?9:3.1))*(moving?.035:.085);
+ torso.scale.set(.35*(1+breath),.37*(1+breath),.79);
+ chest.scale.set(.27*(1+breath),.39*(1+breath),.38);
+ if(t>=blinkAt){blinkStart=t;blinkAt=t+2+Math.random()*3;}
+ const blink=Math.max(0,1-Math.abs((t-blinkStart)/.15-1));
+ for(const {eye,glint} of eyes){eye.scale.y=.064*(1-.95*blink);glint.visible=blink<.35;}
+ for(const e of ears){
+  if(t>=e.next){e.start=t;e.next=t+1.5+Math.random()*5;}
+  const u=t-e.start,f=u<.95?Math.sin(Math.PI*u/.95):0;
+  e.ear.rotation.x=-.22+(moving?-.15:0)+.38*f+.065*Math.sin(t*2+e.side);
+  e.ear.rotation.z=-e.side*(.25+.38*f);
+  e.ear.rotation.y=e.side*.65*f;
+ }
+ const sniff=idle?Math.sin(t*23)*(.5+.5*Math.sin(t*1.7)):0;
+ nose.position.y=-.075+.028*sniff;nose.scale.x=.065*(1+.25*sniff);
+ // Explicit action poses, blended in and out independently of idle gestures.
+ restBlend=T.MathUtils.lerp(restBlend,action==='Resting'?1:0,1-Math.exp(-5*dt));
+ rearBlend=T.MathUtils.lerp(rearBlend,action==='Investigating'?1:0,1-Math.exp(-5*dt));
+ const rest=restBlend,rear=rearBlend;
+ if(rest>.001){
+  // Keep the torso horizontal; lower vertically as the limbs fold.
+  rabbit.rotation.x*=1-rest;
+  rabbit.position.y=T.MathUtils.lerp(rabbit.position.y,-.155*1.3,rest);
+  for(const l of limbs){
+   l.hip.rotation.x=T.MathUtils.lerp(l.hip.rotation.x,-1.05,rest);
+   l.hock.rotation.x=T.MathUtils.lerp(l.hock.rotation.x,1.65,rest);
+   l.hindPaw.rotation.x=T.MathUtils.lerp(l.hindPaw.rotation.x,-.60,rest);
+   l.shoulder.rotation.x=T.MathUtils.lerp(l.shoulder.rotation.x,.95,rest);
+   l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,-1.70,rest);
+   l.frontPaw.rotation.x=T.MathUtils.lerp(l.frontPaw.rotation.x,.75,rest);
+   // Lift folded limb roots relative to the lowered body to keep paws above ground.
+   l.hip.position.y=.48+.08*rest;
+   l.shoulder.position.y=.52+.045*rest;
+  }
+  neck.rotation.x=.12*rest;head.rotation.x=.05*rest;
+ }else for(const l of limbs){l.hip.position.y=.48;l.shoulder.position.y=.52;}
+ if(rear>.001&&rest<.02){
+  const angle=-.78*rear;
+  rabbit.rotation.x=angle;
+  // Keep the rear paw joint at its original ground-relative height.
+  rabbit.position.y=0;
+  for(const l of limbs){l.hip.rotation.x=-angle-.72*rear;l.hock.rotation.x=1.12*rear;l.hindPaw.rotation.x=-.40*rear;l.shoulder.rotation.x=.75*rear;l.elbow.rotation.x=-1.15*rear;}
+  rabbit.updateMatrixWorld(true);const bounds=new T.Box3();for(const l of limbs)bounds.union(new T.Box3().setFromObject(l.hindPaw));rabbit.position.y=-bounds.min.y;
+  head.rotation.x=.24*rear;head.rotation.y=.42*rear*Math.sin((t-investigateStart)*2.1);
+ }else head.rotation.y=0;
+
+}
+let state={energy:85,trust:15,journal:[],berries:[],hunger:35,curiosity:55,safety:15,visits:{},restSpot:null,thirst:30,knownWater:false,knownFood:[],wildCooldown:{},traits:{confidence:50,inquisitiveness:50,routine:50},experience:{discoveries:0,arrivals:0,meals:0,drinks:0,rests:0,investigations:0, setbacks:0},memories:[],age:0,request:null,requestHistory:[],nextRequestAge:null,enrichment:[],knownShelters:[],shelterVisits:{}};try{state={...state,...JSON.parse(localStorage.getItem('juniper-woodland-preview')||'{}')}}catch{}const requestTypes={flowers:{label:'Wildflowers',message:'I would like some wildflowers to investigate.'},log:{label:'Fallen branch',message:'I would like a fallen branch to explore.'},grass:{label:'Soft grass',message:'I would like a soft patch of grass to rest in.'}};
+if(state.nextRequestAge===null)state.nextRequestAge=state.age+180;
+function drawEnrichment(e){const g=new T.Group();g.position.set(e.x,0,e.z);scene.add(g);if(e.kind==='flowers'){for(let i=0;i<9;i++){const a=i*2.4,x=Math.cos(a)*.38,z=Math.sin(a)*.38;rod(g,0x537a39,[x,0,z],[x,.25,z],.018);ball(g,i%2?0xe7bd62:0xc9a3df,x,.28,z,.09,.055,.09);}}else if(e.kind==='log'){rod(g,0x79543b,[-.48,.13,0],[.48,.13,0],.13);obstacles.push({x:e.x,z:e.z,r:.85});}else{for(let i=0;i<22;i++){const a=i*2.4,r=.15+.035*i;rod(g,0x8eaa64,[Math.cos(a)*r,0,Math.sin(a)*r],[Math.cos(a)*r+.04,.12,Math.sin(a)*r],.018);}}}
+for(const e of state.enrichment)drawEnrichment(e);
+function resolveRequest(accepted){const q=state.request;if(!q)return;let outcome='declined';if(accepted){const e={kind:q.kind,x:q.x,z:q.z};state.enrichment.push(e);drawEnrichment(e);outcome='fulfilled';}state.requestHistory.push({...q,outcome,resolvedAge:state.age});state.request=null;state.nextRequestAge=state.age+300;log('Juni’s request for '+requestTypes[q.kind].label.toLowerCase()+' was '+outcome+'.');}
+document.querySelector('#acceptRequest').onclick=()=>resolveRequest(true);
+document.querySelector('#declineRequest').onclick=()=>resolveRequest(false);
+function considerRequest(){if(state.request){if(state.age-state.request.age>600){state.requestHistory.push({...state.request,outcome:'expired',resolvedAge:state.age});state.request=null;state.nextRequestAge=state.age+300;}return;}if(state.age<state.nextRequestAge||state.hunger>55||state.thirst>55||state.energy<45)return;state.nextRequestAge=state.age+120;const options=Object.keys(requestTypes).filter(k=>!state.enrichment.some(e=>e.kind===k));if(!options.length)return;const scores={flowers:state.curiosity+state.traits.inquisitiveness,log:state.traits.confidence+state.curiosity*.8,grass:state.traits.routine+(100-state.energy)};options.sort((a,b)=>scores[b]-scores[a]);if(scores[options[0]]<85)return;let spot;for(let i=0;i<16;i++){const a=i*Math.PI/8,x=rabbit.position.x+Math.cos(a)*2.5,z=rabbit.position.z+Math.sin(a)*2.5;if(clear(x,z)&&obstacles.every(o=>Math.hypot(x-o.x,z-o.z)>o.r+1)&&state.enrichment.every(e=>Math.hypot(x-e.x,z-e.z)>2)){spot={x,z};break;}}if(!spot)return;state.request={kind:options[0],age:state.age,...spot};log('Juni makes a request: '+requestTypes[options[0]].label.toLowerCase()+'.');}
+const clamp=v=>Math.max(0,Math.min(100,v));
+function remember(kind,detail,changes={}){state.experience[kind]=(state.experience[kind]||0)+1;for(const [k,v] of Object.entries(changes))state.traits[k]=Math.max(20,Math.min(80,state.traits[k]+v));state.memories.push({kind,detail,age:Math.round(state.age),x:rabbit.position.x,z:rabbit.position.z});if(state.memories.length>200)state.memories.shift();}let pendingVisit=null,chosenShelter=null;let reason='Assessing surroundings',lastSave=0;let target=new T.Vector3(1,0,1),action='Exploring',next=0;const status=document.querySelector('#status'),stats=document.querySelector('#stats'),journal=document.querySelector('#journal');function update(){status.textContent=action+(shelters.some(p=>Math.hypot(p.x-rabbit.position.x,p.z-rabbit.position.z)<.55)?' · Sheltered':'');document.querySelector('#requestText').textContent=state.request?requestTypes[state.request.kind].message:'Juni has not requested anything at the moment.';document.querySelector('#requestActions').hidden=!state.request;stats.textContent='Energy: '+Math.round(state.energy)+' / 100';document.querySelector('#drives').innerHTML=Object.entries({Hunger:state.hunger,Thirst:state.thirst,Fatigue:100-state.energy,Curiosity:state.curiosity,'Need for safety':state.safety,}).map(([k,v])=>'<div style="margin:6px 0;font-size:13px">'+k+' '+Math.round(v)+'<div style="height:5px;background:#172a23;border-radius:4px"><div style="height:5px;background:#d9c59a;border-radius:4px;width:'+clamp(v)+'%"></div></div></div>').join('');document.querySelector('#reason').textContent=reason;document.querySelector('#personality').textContent=Object.entries(state.traits).map(([k,v])=>k+': '+Math.round(v)).join(' · ');document.querySelector('#experience').textContent=Object.entries(state.experience).map(([k,v])=>k+': '+v).join(' · ');journal.replaceChildren(...state.journal.slice(0,8).map(s=>{let li=document.createElement('li');li.textContent=s;return li}));try{localStorage.setItem('juniper-woodland-preview',JSON.stringify(state))}catch{}}function log(s){state.journal.unshift(s);state.journal=state.journal.slice(0,40);update()}const clusters=new Map();function drawBerries(b){const g=new T.Group();g.position.set(b.x,0,b.z);for(let i=0;i<(b.wild?10:5);i++){const a=i*2.4;ball(g,0x9e294b,Math.cos(a)*(b.wild?.64:.15),b.wild?.38+(i%3)*.10:.12,Math.sin(a)*(b.wild?.64:.15),.11,.11,.11)}scene.add(g);clusters.set(b.id,g)}state.berries=state.berries.filter(b=>wildSites.some(v=>v.id===b.id));for(const b of state.berries){const site=wildSites.find(v=>v.id===b.id);if(site){b.x=site.x;b.z=site.z;b.wild=true;}drawBerries(b);}for(const b of wildSites)if(!state.berries.some(v=>v.id===b.id)&&!state.wildCooldown[b.id]){state.berries.push({...b,wild:true});drawBerries(b);}let food=null,eatUntil=0,eatStart=0,drinkUntil=0,drinkStart=0;function resize(){renderer.setSize(host.clientWidth,host.clientHeight);camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(host);resize();const clock=new T.Clock();let t=0;function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05);t+=dt;if(action==='Eating'&&t>=eatUntil){scene.remove(clusters.get(food.id));clusters.delete(food.id);state.berries=state.berries.filter(b=>b.id!==food.id);state.hunger=clamp(state.hunger-35);state.energy=Math.min(100,state.energy+10);if(food.wild){state.wildCooldown[food.id]=65;remember('meals',food.id,{routine:.12});}food=null;action='Exploring';rabbit.rotation.x=0;next=t+.6;log('Juniper ate the berries.')}if(action==='Drinking'&&t>=drinkUntil){state.thirst=clamp(state.thirst-65);remember('drinks','pond',{routine:.08});action='Exploring';next=t+.2;log('Juniper drinks fresh water.');}
+for(const b of wildSites){if(state.wildCooldown[b.id]>0){state.wildCooldown[b.id]=Math.max(0,state.wildCooldown[b.id]-dt);if(state.wildCooldown[b.id]===0&&!state.berries.some(v=>v.id===b.id)){state.berries.push({...b,wild:true});drawBerries(b);}}}
+state.age+=dt;state.thirst=clamp(state.thirst+dt*.40);
+if(Math.hypot(pond.x-rabbit.position.x,pond.z-rabbit.position.z)<4&&!state.knownWater){state.knownWater=true;remember('discoveries','pond',{confidence:1,inquisitiveness:1});log('Juniper discovers a freshwater pond.');}
+for(const b of wildSites)if(Math.hypot(b.x-rabbit.position.x,b.z-rabbit.position.z)<4&&!state.knownFood.includes(b.id)){state.knownFood.push(b.id);remember('discoveries',b.id,{confidence:1,inquisitiveness:1});log('Juniper discovers a berry-bearing tree.');}
+// Drives evolve continuously while the simulation is running.
+state.hunger=clamp(state.hunger+dt*.32);
+state.energy=clamp(state.energy+dt*(action==='Resting'?2.8:action==='Exploring'||action==='Approaching berries'?-.65:-.12));
+state.curiosity=clamp(state.curiosity+dt*(action==='Investigating'?-7:action==='Exploring'?-1.4:.8));
+for(const p of shelters)if(Math.hypot(p.x-rabbit.position.x,p.z-rabbit.position.z)<4&&!state.knownShelters.includes(p.id)){state.knownShelters.push(p.id);remember('discoveries',p.id,{confidence:.5});log('Juni discovers '+p.id.replaceAll('-',' ')+'.');}
+const insideShelter=shelters.find(p=>Math.hypot(p.x-rabbit.position.x,p.z-rabbit.position.z)<.55);
+const darkness=1-(.5+.5*Math.sin(t/45+1));
+state.safety=clamp(state.safety+dt*((darkness*65+10-state.safety)*.08-(insideShelter?3:action==='Resting'?.5:0)));
+if(t-lastSave>1){lastSave=t;considerRequest();update();}
+if(t>next&&!food&&action!=='Drinking'&&action!=='Seeking water'){
+ const previous=action;if(previous==='Resting')remember('rests','rest completed',{routine:.08});if(previous==='Investigating')remember('investigations','survey completed',{inquisitiveness:.18});
+ const distance=b=>Math.hypot(b.x-rabbit.position.x,b.z-rabbit.position.z);
+ const visible=state.berries.filter(b=>distance(b)<4||(b.wild&&state.knownFood.includes(b.id)));
+ const nearest=visible.sort((a,b)=>distance(a)-distance(b))[0];
+ const scores=[
+ ['Seeking water',state.knownWater?state.thirst*1.65:-100],
+ ['Resting',(100-state.energy)*1.25+(previous==='Resting'?8:0)],
+ ['Investigating', (obstacles.every(o=>Math.hypot(rabbit.position.x-o.x,rabbit.position.z-o.z)>o.r+.45)?state.curiosity*(1.25+(state.traits.inquisitiveness-50)*.006):-100)+(previous==='Investigating'?-25:0)],
+ ['Exploring',20+state.curiosity*.42+state.hunger*.22+(!state.knownWater?state.thirst*.85:0)+(!nearest?state.hunger*.45:0)],
+ ['Shelter',(!state.knownShelters.length||insideShelter?-100:state.safety*(.72-(state.traits.confidence-50)*.004)+(previous==='Shelter'?-12:0))],
+ ['Approaching berries',nearest?state.hunger*1.4-distance(nearest)*2:-100]
+ ];
+ scores.sort((a,b)=>b[1]-a[1]);action=scores[0][0];next=t+8;
+ if(action==='Seeking water'){const a=Math.atan2(rabbit.position.z-pond.z,rabbit.position.x-pond.x);target.set(pond.x+Math.cos(a)*2.85,0,pond.z+Math.sin(a)*2.85);reason='Thirst is the strongest motivation.';log('Juniper heads to the pond.');}
+ else if(action==='Resting'){
+  reason='Fatigue is the strongest motivation.';
+  state.restSpot={x:rabbit.position.x,z:rabbit.position.z};
+  next=t+10;log('Juniper settles down to recover energy.');
+ }else if(action==='Approaching berries'){
+  food=nearest;{const a=Math.atan2(rabbit.position.z-food.z,rabbit.position.x-food.x);target.set(food.x+Math.cos(a)*(food.wild?1.12:1.02),0,food.z+Math.sin(a)*(food.wild?1.12:1.02));}reason='Hunger outweighs other motivations.';log('Juniper notices berries and decides to eat.');
+ }else if(action==='Investigating'){
+  investigateStart=t;next=t+4.5;reason='Curiosity outweighs other motivations.';log('Juniper stands upright and surveys the woodland.');
+ }else if(action==='Shelter'){
+  const spot=shelters.filter(p=>state.knownShelters.includes(p.id)&&clear(p.x,p.z)).sort((a,b)=>distance(a)-distance(b)-.08*(state.traits.routine-50)*((state.shelterVisits[a.id]||0)-(state.shelterVisits[b.id]||0)))[0];if(spot){chosenShelter=spot;target.set(spot.x,0,spot.z);reason='Seeking a familiar protected retreat.';next=t+30;log('Juni heads to '+spot.id.replaceAll('-',' ')+'.');}else{action='Exploring';next=t+.1;}
+ }else{
+  const spots=Array.from({length:16},(_,i)=>({x:Math.cos(i*Math.PI/8)*(i%2?9:5),z:Math.sin(i*Math.PI/8)*(i%2?9:5),key:String(i)}));
+  spots.sort((a,b)=>(state.visits[a.key]||0)-(state.visits[b.key]||0)+.08*(distance(a)-distance(b)));
+  const extra=state.enrichment.filter(e=>e.kind!=='log').map((e,i)=>({x:e.x,z:e.z,key:'enrichment-'+e.kind}));const candidates=[...spots,...extra].filter(p=>clear(p.x,p.z)&&Math.hypot(p.x-pond.x,p.z-pond.z)>3);candidates.sort((a,b)=>(state.visits[a.key]||0)-(state.visits[b.key]||0)+.08*(distance(a)-distance(b)));const spot=candidates[0]||spots.find(p=>clear(p.x,p.z));next=t+24;target.set(spot.x,0,spot.z);pendingVisit=spot.key;reason='Exploring a less familiar part of the clearing.';log('Juniper chooses a place to explore.');
+ }
+}
+const dx=target.x-rabbit.position.x,dz=target.z-rabbit.position.z,d=Math.hypot(dx,dz);if(action==='Shelter'&&chosenShelter&&d<.1){state.shelterVisits[chosenShelter.id]=(state.shelterVisits[chosenShelter.id]||0)+1;remember('shelterVisits',chosenShelter.id,{routine:.1});log('Juni retreats inside '+chosenShelter.id.replaceAll('-',' ')+'.');chosenShelter=null;action='Resting';next=t+10;reason='Resting in a protected hideaway.';}if(action==='Exploring'&&d<.1&&pendingVisit!==null){next=Math.min(next,t+1);const first=!state.visits[pendingVisit];state.visits[pendingVisit]=(state.visits[pendingVisit]||0)+1;remember('arrivals',pendingVisit,first?{confidence:.6,inquisitiveness:.5}:{confidence:.03});pendingVisit=null;}if(action==='Seeking water'&&d<.12){action='Drinking';drinkStart=t;drinkUntil=t+5;rabbit.rotation.y=Math.atan2(pond.x-rabbit.position.x,pond.z-rabbit.position.z);update();}if(food&&action==='Approaching berries'&&d<.16){rabbit.rotation.y=Math.atan2(food.x-rabbit.position.x,food.z-rabbit.position.z);action='Eating';eatStart=t;eatUntil=t+4;update()}const moving=(action==='Exploring'||action==='Approaching berries'||action==='Shelter'||action==='Seeking water')&&d>.08&&restBlend<.08&&rearBlend<.08;if(moving){
+ const k=target.x.toFixed(3)+','+target.z.toFixed(3);
+ if(k!==routeKey){routeKey=k;path=route(rabbit.position.x,rabbit.position.z,target.x,target.z);routeFailed=!path.length;}
+ while(path.length&&Math.hypot(path[0][0]-rabbit.position.x,path[0][1]-rabbit.position.z)<.06)path.shift();
+ if(path.length){const [x,z]=path[0],vx=x-rabbit.position.x,vz=z-rabbit.position.z,dist=Math.hypot(vx,vz),desired=Math.atan2(vx,vz);const turn=Math.atan2(Math.sin(desired-rabbit.rotation.y),Math.cos(desired-rabbit.rotation.y));rabbit.rotation.y+=turn*(1-Math.exp(-12*dt));const step=Math.min(dist,dt*.95);rabbit.position.x+=vx/dist*step;rabbit.position.z+=vz/dist*step;}
+ else if(d>.08){remember('setbacks','route unavailable',{confidence:-.5,inquisitiveness:-.12});food=null;action='Exploring';next=t;routeKey='';}
+}
+animateGait(dt,moving);const elapsed=t-(action==='Drinking'?drinkStart:eatStart);const smooth=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};const dip=action==='Eating'||action==='Drinking'?smooth(elapsed/.8)*smooth(((action==='Drinking'?5:4)-elapsed)/.8):0;const treeFeed=action==='Eating'&&food?.wild;neck.rotation.x=(treeFeed?.48:1.05)*dip;neck.position.y=.64-(treeFeed?.08:.17)*dip;head.rotation.x=(treeFeed?.12:.25)*dip;const chew=action==='Eating'&&elapsed>.8&&elapsed<3.2?(.5+.5*Math.sin(elapsed*19)):0;jaw.position.y=-.19-.045*chew;head.position.y=.36-.015*chew;if(action==='Eating'||action==='Drinking'){rabbit.position.y=0;rabbit.rotation.x=0;for(const l of limbs){l.hip.rotation.x=l.hock.rotation.x=l.shoulder.rotation.x=l.elbow.rotation.x=l.hindPaw.rotation.x=l.frontPaw.rotation.x=0;}}idleMotion(t,dt,moving,action==='Eating'||action==='Drinking');const daylight=.5+.5*Math.sin(t/45+1);sun.intensity=.3+1.7*daylight;scene.background.setRGB(.12+.43*daylight,.20+.43*daylight,.23+.35*daylight);scene.fog.color.copy(scene.background);followJuniper(dt);renderer.render(scene,camera)}update();frame();</script></body></html>
