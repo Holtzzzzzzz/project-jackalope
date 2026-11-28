@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Jackalope</title><style>body{margin:0;background:#172a23;color:#eee8d5;font:16px system-ui}header,aside{padding:18px}h1{font:32px Georgia;margin:0}main{display:flex;flex-wrap:wrap;gap:16px;padding:16px}#world{flex:3 1 480px;height:65vh;min-height:320px;border-radius:14px;overflow:hidden}aside{flex:1 1 220px;background:#293e32;border-radius:14px}button{padding:12px;background:#d9c59a;border:0;border-radius:8px}li{margin:8px 0}canvas{display:block;touch-action:none}</style></head><body><header><h1>Project Jackalope</h1><p>A small creature. A world of its own.</p></header><main><div id="world"></div><aside><h2>Juniper</h2><p id="status">Awakening…</p><p id="stats"></p><h3>Internal motivations</h3><div id="drives"></div><p id="reason" style="font-size:13px;color:#d9c59a"></p><button id="gift">Leave berries</button><h3>Field journal</h3><ol id="journal"></ol><small>v0.2.2 · Local simulation</small></aside></main><script type="importmap">
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Jackalope</title><style>body{margin:0;background:#172a23;color:#eee8d5;font:16px system-ui}header,aside{padding:18px}h1{font:32px Georgia;margin:0}main{display:flex;flex-wrap:wrap;gap:16px;padding:16px}#world{flex:3 1 480px;height:65vh;min-height:320px;border-radius:14px;overflow:hidden}aside{flex:1 1 220px;background:#293e32;border-radius:14px}button{padding:12px;background:#d9c59a;border:0;border-radius:8px}li{margin:8px 0}canvas{display:block;touch-action:none}</style></head><body><header><h1>Project Jackalope</h1><p>A small creature. A world of its own.</p></header><main><div id="world"></div><aside><h2>Juniper</h2><p id="status">Awakening…</p><p id="stats"></p><h3>Internal motivations</h3><div id="drives"></div><p id="reason" style="font-size:13px;color:#d9c59a"></p><button id="gift">Leave berries</button><h3>Field journal</h3><ol id="journal"></ol><small>v0.2.3 · Local simulation</small></aside></main><script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script><script type="module">
 import * as T from 'three';
@@ -44,6 +44,17 @@ for(const [x,z] of treePositions){
 for(let i=0;i<12;i++){let a=i*2.4;ball(scene,0x9b9b85,Math.cos(a)*3.7,.12,Math.sin(a)*3.7,.35,.2,.28)}
 const pond={x:7,z:3};const pondMesh=mesh(new T.CircleGeometry(2.1,48),0x579eae,scene,pond.x,.025,pond.z);pondMesh.rotation.x=-Math.PI/2;
 for(let i=0;i<18;i++){const a=i*Math.PI*2/18;ball(scene,0x89958a,pond.x+Math.cos(a)*2.15,.10,pond.z+Math.sin(a)*2.15,.24,.14,.23);}
+// Grid-based A* routing with clearance for the creature's body.
+const obstacles=[...treePositions.map(([x,z])=>({x,z,r:.78})),{...pond,r:2.55}];
+const clear=(x,z)=>Math.hypot(x,z)<14&&obstacles.every(o=>Math.hypot(x-o.x,z-o.z)>=o.r);
+function route(sx,sz,gx,gz){
+ const h=.25,N=113,off=56,key=(x,z)=>z*N+x,coord=k=>[(k%N-off)*h,(Math.floor(k/N)-off)*h];
+ function nearest(x,z){let best=-1,dist=Infinity;for(let j=-5;j<=5;j++)for(let i=-5;i<=5;i++){const a=Math.round(x/h)+off+i,b=Math.round(z/h)+off+j;if(a<0||b<0||a>=N||b>=N)continue;const k=key(a,b),[u,v]=coord(k),d=Math.hypot(u-x,v-z);if(d<dist&&clear(u,v)){best=k;dist=d;}}return best;}
+ const start=nearest(sx,sz),goal=nearest(gx,gz);if(start<0||goal<0)return [];
+ const open=new Set([start]),cost=new Map([[start,0]]),parent=new Map(),heur=k=>{const [x,z]=coord(k),[u,v]=coord(goal);return Math.hypot(x-u,z-v);};
+ while(open.size){let k=-1,f=Infinity;for(const n of open){const v=cost.get(n)+heur(n);if(v<f){f=v;k=n;}}if(k===goal){const path=[];while(k!==start){path.unshift(coord(k));k=parent.get(k);}if(clear(gx,gz))path.push([gx,gz]);return path;}open.delete(k);const [x,z]=coord(k);for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const u=x+i*h,v=z+j*h;if(!clear(u,v)||!clear(x+i*h,z)||!clear(x,z+j*h))continue;const n=k+i+j*N,c=cost.get(k)+Math.hypot(i,j)*h;if(c<(cost.get(n)??Infinity)){cost.set(n,c);parent.set(n,k);open.add(n);}}}return [];
+}
+let path=[],routeKey='',routeFailed=false;
 const rabbit=new T.Group();rabbit.userData.smooth=true;rabbit.scale.setScalar(1.3);scene.add(rabbit);
 const brown=0xb18b63,cream=0xe7d2ab;
 const torso=ball(rabbit,brown,0,.53,-.12,.35,.37,.79);
@@ -158,8 +169,9 @@ function idleMotion(t,dt,moving,eating){
   const angle=-1.05*rear;
   rabbit.rotation.x=angle;
   // Keep the rear paw joint at its original ground-relative height.
-  rabbit.position.y=1.3*(.10*(1-Math.cos(angle))-.42*Math.sin(angle));
+  rabbit.position.y=0;
   for(const l of limbs){l.hip.rotation.x=-angle;l.hock.rotation.x=0;l.hindPaw.rotation.x=0;l.shoulder.rotation.x=.75*rear;l.elbow.rotation.x=-1.15*rear;}
+  rabbit.updateMatrixWorld(true);const bounds=new T.Box3();for(const l of limbs)bounds.union(new T.Box3().setFromObject(l.hindPaw));rabbit.position.y=-bounds.min.y;
   head.rotation.x=.35*rear;head.rotation.y=.42*rear*Math.sin((t-investigateStart)*2.1);
  }else head.rotation.y=0;
 
@@ -190,13 +202,13 @@ if(t>next&&!food&&action!=='Drinking'&&action!=='Seeking water'){
  ['Approaching berries',nearest?state.hunger*1.4+(nearest.wild?0:state.trust*.12)-distance(nearest)*2:-100]
  ];
  scores.sort((a,b)=>b[1]-a[1]);action=scores[0][0];next=t+8;
- if(action==='Seeking water'){const a=Math.atan2(rabbit.position.z-pond.z,rabbit.position.x-pond.x);target.set(pond.x+Math.cos(a)*2.55,0,pond.z+Math.sin(a)*2.55);reason='Thirst is the strongest motivation.';log('Juniper heads to the pond.');}
+ if(action==='Seeking water'){const a=Math.atan2(rabbit.position.z-pond.z,rabbit.position.x-pond.x);target.set(pond.x+Math.cos(a)*2.85,0,pond.z+Math.sin(a)*2.85);reason='Thirst is the strongest motivation.';log('Juniper heads to the pond.');}
  else if(action==='Resting'){
   reason='Fatigue is the strongest motivation.';
   state.restSpot={x:rabbit.position.x,z:rabbit.position.z};
   next=t+10;log('Juniper settles down to recover energy.');
  }else if(action==='Approaching berries'){
-  food=nearest;target.set(food.x,0,food.z);reason='Hunger outweighs other motivations.';log('Juniper notices berries and decides to eat.');
+  food=nearest;{const a=Math.atan2(rabbit.position.z-food.z,rabbit.position.x-food.x);target.set(food.x+Math.cos(a)*(food.wild?1.12:1.02),0,food.z+Math.sin(a)*(food.wild?1.12:1.02));}reason='Hunger outweighs other motivations.';log('Juniper notices berries and decides to eat.');
  }else if(action==='Investigating'){
   investigateStart=t;next=t+4.5;reason='Curiosity outweighs other motivations.';log('Juniper stands upright and surveys the woodland.');
  }else if(action==='Shelter'){
@@ -208,4 +220,11 @@ if(t>next&&!food&&action!=='Drinking'&&action!=='Seeking water'){
   const spot=spots.find(p=>Math.hypot(p.x-pond.x,p.z-pond.z)>3)||spots[0];next=t+24;target.set(spot.x,0,spot.z);pendingVisit=spot.key;reason='Exploring a less familiar part of the clearing.';log('Juniper chooses a place to explore.');
  }
 }
-const dx=target.x-rabbit.position.x,dz=target.z-rabbit.position.z,d=Math.hypot(dx,dz);if(action==='Exploring'&&d<.1&&pendingVisit!==null){next=Math.min(next,t+1);state.visits[pendingVisit]=(state.visits[pendingVisit]||0)+1;pendingVisit=null;}if(action==='Seeking water'&&d<.12){action='Drinking';drinkStart=t;drinkUntil=t+5;rabbit.rotation.y=Math.atan2(pond.x-rabbit.position.x,pond.z-rabbit.position.z);update();}if(food&&action==='Approaching berries'&&d<1.10){rabbit.rotation.y=Math.atan2(dx,dz);action='Eating';eatStart=t;eatUntil=t+4;update()}const moving=(action==='Exploring'||action==='Approaching berries'||action==='Shelter'||action==='Seeking water')&&d>.08&&restBlend<.08&&rearBlend<.08;if(moving){const desired=Math.atan2(dx,dz);const turn=Math.atan2(Math.sin(desired-rabbit.rotation.y),Math.cos(desired-rabbit.rotation.y));rabbit.rotation.y+=turn*(1-Math.exp(-12*dt));const step=Math.min(d,dt*.95);let vx=dx/d,vz=dz/d;const px=rabbit.position.x-pond.x,pz=rabbit.position.z-pond.z,pr=Math.hypot(px,pz);if(pr<2.8&&px*vx+pz*vz<0&&pr>0){const sign=px*vz-pz*vx>=0?1:-1;vx=-pz/pr*sign+px/pr*.25;vz=px/pr*sign+pz/pr*.25;}rabbit.position.x+=vx*step;rabbit.position.z+=vz*step;}animateGait(dt,moving);const elapsed=t-(action==='Drinking'?drinkStart:eatStart);const smooth=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};const dip=action==='Eating'||action==='Drinking'?smooth(elapsed/.8)*smooth(((action==='Drinking'?5:4)-elapsed)/.8):0;neck.rotation.x=1.05*dip;neck.position.y=.64-.17*dip;head.rotation.x=.25*dip;const chew=action==='Eating'&&elapsed>.8&&elapsed<3.2?(.5+.5*Math.sin(elapsed*19)):0;jaw.position.y=-.19-.045*chew;head.position.y=.36-.015*chew;if(action==='Eating'||action==='Drinking'){rabbit.position.y=0;rabbit.rotation.x=0;for(const l of limbs){l.hip.rotation.x=l.hock.rotation.x=l.shoulder.rotation.x=l.elbow.rotation.x=l.hindPaw.rotation.x=l.frontPaw.rotation.x=0;}}idleMotion(t,dt,moving,action==='Eating'||action==='Drinking');const daylight=.5+.5*Math.sin(t/45+1);sun.intensity=.3+1.7*daylight;scene.background.setRGB(.12+.43*daylight,.20+.43*daylight,.23+.35*daylight);followJuniper(dt);renderer.render(scene,camera)}update();frame();</script></body></html>
+const dx=target.x-rabbit.position.x,dz=target.z-rabbit.position.z,d=Math.hypot(dx,dz);if(action==='Exploring'&&d<.1&&pendingVisit!==null){next=Math.min(next,t+1);state.visits[pendingVisit]=(state.visits[pendingVisit]||0)+1;pendingVisit=null;}if(action==='Seeking water'&&d<.12){action='Drinking';drinkStart=t;drinkUntil=t+5;rabbit.rotation.y=Math.atan2(pond.x-rabbit.position.x,pond.z-rabbit.position.z);update();}if(food&&action==='Approaching berries'&&d<.16){rabbit.rotation.y=Math.atan2(food.x-rabbit.position.x,food.z-rabbit.position.z);action='Eating';eatStart=t;eatUntil=t+4;update()}const moving=(action==='Exploring'||action==='Approaching berries'||action==='Shelter'||action==='Seeking water')&&d>.08&&restBlend<.08&&rearBlend<.08;if(moving){
+ const k=target.x.toFixed(3)+','+target.z.toFixed(3);
+ if(k!==routeKey){routeKey=k;path=route(rabbit.position.x,rabbit.position.z,target.x,target.z);routeFailed=!path.length;}
+ while(path.length&&Math.hypot(path[0][0]-rabbit.position.x,path[0][1]-rabbit.position.z)<.06)path.shift();
+ if(path.length){const [x,z]=path[0],vx=x-rabbit.position.x,vz=z-rabbit.position.z,dist=Math.hypot(vx,vz),desired=Math.atan2(vx,vz);const turn=Math.atan2(Math.sin(desired-rabbit.rotation.y),Math.cos(desired-rabbit.rotation.y));rabbit.rotation.y+=turn*(1-Math.exp(-12*dt));const step=Math.min(dist,dt*.95);rabbit.position.x+=vx/dist*step;rabbit.position.z+=vz/dist*step;}
+ else if(d>.16){food=null;action='Exploring';next=t;routeKey='';}
+}
+animateGait(dt,moving);const elapsed=t-(action==='Drinking'?drinkStart:eatStart);const smooth=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};const dip=action==='Eating'||action==='Drinking'?smooth(elapsed/.8)*smooth(((action==='Drinking'?5:4)-elapsed)/.8):0;const treeFeed=action==='Eating'&&food?.wild;neck.rotation.x=(treeFeed?.48:1.05)*dip;neck.position.y=.64-(treeFeed?.08:.17)*dip;head.rotation.x=(treeFeed?.12:.25)*dip;const chew=action==='Eating'&&elapsed>.8&&elapsed<3.2?(.5+.5*Math.sin(elapsed*19)):0;jaw.position.y=-.19-.045*chew;head.position.y=.36-.015*chew;if(action==='Eating'||action==='Drinking'){rabbit.position.y=0;rabbit.rotation.x=0;for(const l of limbs){l.hip.rotation.x=l.hock.rotation.x=l.shoulder.rotation.x=l.elbow.rotation.x=l.hindPaw.rotation.x=l.frontPaw.rotation.x=0;}}idleMotion(t,dt,moving,action==='Eating'||action==='Drinking');const daylight=.5+.5*Math.sin(t/45+1);sun.intensity=.3+1.7*daylight;scene.background.setRGB(.12+.43*daylight,.20+.43*daylight,.23+.35*daylight);followJuniper(dt);renderer.render(scene,camera)}update();frame();</script></body></html>
